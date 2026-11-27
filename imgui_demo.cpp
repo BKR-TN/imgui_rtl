@@ -1,4 +1,4 @@
-// dear imgui, v1.93.1
+// dear imgui, v1.93.2 WIP
 // (demo code)
 
 // Help:
@@ -10174,15 +10174,25 @@ static void ShowExampleAppConstrainedResize(bool* p_open)
     {
         // Helper functions to demonstrate programmatic constraints
         // FIXME: This doesn't take account of decoration size (e.g. title bar), library should make this easier.
-        // FIXME: None of the three demos works consistently when resizing from borders.
         static void AspectRatio(ImGuiSizeCallbackData* data)
         {
             float aspect_ratio = *(float*)data->UserData;
-            data->DesiredSize.y = (float)(int)(data->DesiredSize.x / aspect_ratio);
+            if (data->ResizeAxisMask == 2)
+                data->DesiredSize.x = (float)(int)(data->DesiredSize.y * aspect_ratio);
+            else if (data->ResizeAxisMask == 1 || data->DesiredSize.x / aspect_ratio > data->DesiredSize.y)
+                data->DesiredSize.y = (float)(int)(data->DesiredSize.x / aspect_ratio);
+            else
+                data->DesiredSize.x = (float)(int)(data->DesiredSize.y * aspect_ratio);
         }
         static void Square(ImGuiSizeCallbackData* data)
         {
-            data->DesiredSize.x = data->DesiredSize.y = IM_MAX(data->DesiredSize.x, data->DesiredSize.y);
+            // A single-axis request drives both dimensions. Otherwise, fit the requested rectangle.
+            if (data->ResizeAxisMask == 1)
+                data->DesiredSize.y = data->DesiredSize.x;
+            else if (data->ResizeAxisMask == 2)
+                data->DesiredSize.x = data->DesiredSize.y;
+            else
+                data->DesiredSize.x = data->DesiredSize.y = IM_MAX(data->DesiredSize.x, data->DesiredSize.y);
         }
         static void Step(ImGuiSizeCallbackData* data)
         {
@@ -10207,7 +10217,7 @@ static void ShowExampleAppConstrainedResize(bool* p_open)
     // Options
     static bool auto_resize = false;
     static bool window_padding = true;
-    static int type = 6; // Aspect Ratio
+    static int type = 7; // Aspect Ratio
     static int display_lines = 10;
 
     // Submit constraint
@@ -10217,8 +10227,8 @@ static void ShowExampleAppConstrainedResize(bool* p_open)
     if (type == 1) ImGui::SetNextWindowSizeConstraints(ImVec2(100, 100), ImVec2(FLT_MAX, FLT_MAX)); // Width > 100, Height > 100
     if (type == 2) ImGui::SetNextWindowSizeConstraints(ImVec2(-1, 0),    ImVec2(-1, FLT_MAX));      // Resize vertical + lock current width
     if (type == 3) ImGui::SetNextWindowSizeConstraints(ImVec2(0, -1),    ImVec2(FLT_MAX, -1));      // Resize horizontal + lock current height
-    if (type == 4) ImGui::SetNextWindowSizeConstraints(ImVec2(400, -1),  ImVec2(500, -1));          // Width Between and 400 and 500
-    if (type == 5) ImGui::SetNextWindowSizeConstraints(ImVec2(-1, 400),  ImVec2(-1, FLT_MAX));      // Height at least 400
+    if (type == 4) ImGui::SetNextWindowSizeConstraints(ImVec2(400, 0),   ImVec2(500, FLT_MAX));     // Width Between and 400 and 500
+    if (type == 5) ImGui::SetNextWindowSizeConstraints(ImVec2(0, 400),   ImVec2(FLT_MAX, FLT_MAX)); // Height at least 400
     if (type == 6) ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0),     ImVec2(FLT_MAX, FLT_MAX), CustomConstraints::AspectRatio, (void*)&aspect_ratio);   // Aspect ratio
     if (type == 7) ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0),     ImVec2(FLT_MAX, FLT_MAX), CustomConstraints::Square);                              // Always Square
     if (type == 8) ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0),     ImVec2(FLT_MAX, FLT_MAX), CustomConstraints::Step, (void*)&fixed_step);            // Fixed Step

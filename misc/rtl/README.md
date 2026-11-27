@@ -96,9 +96,14 @@ ctest --test-dir build --output-on-failure
 
 HarfBuzz, SheenBidi and libraqm are used from a local checkout when present, and
 otherwise fetched automatically with `FetchContent` (pinned versions:
-HarfBuzz `15.0.0`, SheenBidi `v3.0.0`, libraqm `v0.11.0`). FreeType and GLFW are
+HarfBuzz `15.2.0`, SheenBidi `v3.0.0`, libraqm `v0.11.0`). FreeType and GLFW are
 system dependencies. When a local libraqm checkout is used, its version is read from its
 own `meson.build` rather than assumed to be the pinned one.
+
+HarfBuzz is pinned to a release *tag*, which keeps `GIT_SHALLOW TRUE` valid: a shallow
+clone only guarantees a branch/tag tip, so it would only stay resolvable for a stable ref.
+(Pinning a specific commit instead would require `GIT_SHALLOW FALSE`. HarfBuzz main runs
+~196 commits ahead of this tag; bump the tag when a newer release is cut.)
 
 Options:
 

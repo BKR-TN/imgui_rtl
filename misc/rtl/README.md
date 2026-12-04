@@ -88,11 +88,20 @@ cmake --build build
 (or `cd examples/rtl_demo && cmake -B build && cmake --build build`, which keeps the build
 directory inside the example folder).
 
-The self-test is registered with CTest, so a full build can be verified with:
+The self-test and a compatibility compile check are registered with CTest, so a full
+build can be verified with:
 
 ```sh
 ctest --test-dir build --output-on-failure
 ```
+
+`rtl_obsolete_functions` compiles the core plus `misc/rtl` and `misc/freetype` a second
+time with `IMGUI_DISABLE_OBSOLETE_FUNCTIONS` / `IMGUI_DISABLE_OBSOLETE_KEYIO` - the
+configuration upstream's CI uses for one of its build steps. It exists because the fork
+once used `ImDrawListFlags_TextNoPixelSnap`, a deprecated alias that only exists while
+obsolete functions are enabled: every ordinary build passed and CI failed. The target is
+`EXCLUDE_FROM_ALL`, so the regular build is unaffected and only `ctest` pays the extra
+compile.
 
 HarfBuzz, SheenBidi and libraqm are used from a local checkout when present, and
 otherwise fetched automatically with `FetchContent` (pinned versions:

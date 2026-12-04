@@ -153,7 +153,7 @@ target_link_libraries(raqm PUBLIC Freetype::Freetype harfbuzz SheenBidi)
 # ---------------------------------------------------------------------------
 # Dear ImGui library (core + FreeType glyph loader + RTL shaper)
 # ---------------------------------------------------------------------------
-add_library(imgui STATIC
+set(IMGUI_SOURCES
     ${IMGUI_ROOT}/imgui.cpp
     ${IMGUI_ROOT}/imgui_draw.cpp
     ${IMGUI_ROOT}/imgui_tables.cpp
@@ -162,6 +162,8 @@ add_library(imgui STATIC
     ${IMGUI_ROOT}/misc/freetype/imgui_freetype.cpp
     ${IMGUI_ROOT}/misc/rtl/imgui_rtl.cpp
 )
+
+add_library(imgui STATIC ${IMGUI_SOURCES})
 target_include_directories(imgui PUBLIC
     ${IMGUI_ROOT}
     ${IMGUI_ROOT}/misc/freetype
@@ -173,6 +175,30 @@ target_compile_definitions(imgui PUBLIC
     IMGUI_ENABLE_RTL
 )
 target_link_libraries(imgui PUBLIC Freetype::Freetype raqm)
+
+# ---------------------------------------------------------------------------
+# Compile check with obsolete functions disabled
+# ---------------------------------------------------------------------------
+# Upstream's CI builds imgui with IMGUI_DISABLE_OBSOLETE_FUNCTIONS. The fork once
+# used `ImDrawListFlags_TextNoPixelSnap`, which upstream only defines as a
+# compatibility alias while obsolete functions are enabled: every local build
+# stayed green and CI failed. Compile the same sources with the flag so that class
+# of regression is caught locally. Built on demand (EXCLUDE_FROM_ALL) and run by
+# `ctest`, so a normal build stays fast.
+add_library(imgui_obsolete_check OBJECT EXCLUDE_FROM_ALL ${IMGUI_SOURCES})
+target_include_directories(imgui_obsolete_check PRIVATE
+    ${IMGUI_ROOT}
+    ${IMGUI_ROOT}/misc/freetype
+    ${IMGUI_ROOT}/misc/rtl
+    ${IMGUI_ROOT}/backends
+)
+target_compile_definitions(imgui_obsolete_check PRIVATE
+    IMGUI_ENABLE_FREETYPE
+    IMGUI_ENABLE_RTL
+    IMGUI_DISABLE_OBSOLETE_FUNCTIONS
+    IMGUI_DISABLE_OBSOLETE_KEYIO
+)
+target_link_libraries(imgui_obsolete_check PRIVATE Freetype::Freetype raqm)
 
 # ---------------------------------------------------------------------------
 # Targets (default font location baked in so the binaries work from the build dir)
@@ -188,6 +214,11 @@ if(RTL_BUILD_SELFTEST)
     # Register with CTest so `ctest` (or `ctest --output-on-failure`) runs the suite.
     enable_testing()
     add_test(NAME rtl_selftest COMMAND rtl_selftest)
+
+    # Compile the core + addons with obsolete functions disabled (see above).
+    add_test(NAME rtl_obsolete_functions
+             COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR}
+                     --target imgui_obsolete_check --config $<CONFIG>)
 endif()
 
 # Headless benchmark (RTL shaping vs LTR)

@@ -1,0 +1,117 @@
+name: Mirror upstream branches
+
+# Keeps BKR-TN/imgui_rtl a 1:1 mirror of ocornut/imgui, plus this fork's own
+# rtl_support branch.
+#
+# Every upstream branch is force-mirrored, because upstream regularly rebases and
+# force-pushes its feature branches; a fast-forward-only sync could never follow
+# those. --force-with-lease is used so a concurrent push is never clobbered
+# silently.
+#
+# Fork branches that do not exist upstream are deleted, so the fork stays exactly
+# "upstream + rtl_support".
+#
+# rtl_support is the default branch and the only branch this workflow will not
+# touch (it holds this file and the fork's RTL work, and is synced with upstream by
+# hand). GitHub only schedules workflows that live on the default branch, which is
+# why rtl_support is the default rather than master.
+#
+# Set dry_run when triggering manually to only print what would change.
+
+on:
+  schedule:
+    - cron: "23 3 * * *" # daily, 03:23 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only report what would change (no pushes, no deletions)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-upstream
+  cancel-in-progress: false
+
+env:
+  # Branch(es) that must never be modified or deleted by this workflow.
+  EXCLUDE: "rtl_support"
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Mirror upstream branches
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          set -euo pipefail
+
+          echo "dry_run=${DRY_RUN}"
+
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/ocornut/imgui.git
+          git fetch --prune --no-tags upstream '+refs/heads/*:refs/remotes/upstream/*'
+
+          # run(): execute, unless this is a dry run.
+          run() {
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "  [dry-run] $*"
+            else
+              "$@"
+            fi
+          }
+
+          in_list() {
+            case " $EXCLUDE " in *" $1 "*) return 0 ;; *) return 1 ;; esac
+          }
+
+          changed=0
+
+          # ---- 1. Mirror every upstream branch ------------------------------
+          for ref in $(git for-each-ref --format='%(refname:strip=3)' refs/remotes/upstream); do
+            [ "$ref" = "HEAD" ] && continue
+            if in_list "$ref"; then echo "keep (excluded): $ref"; continue; fi
+
+            target=$(git rev-parse "refs/remotes/upstream/$ref")
+            current=$(git ls-remote origin "refs/heads/$ref" | cut -f1 || true)
+
+            if [ "$current" = "$target" ]; then
+              echo "up to date: $ref"
+              continue
+            fi
+
+            if [ -z "$current" ]; then
+              run git push origin "$target:refs/heads/$ref"
+              echo "created: $ref ${target:0:9}"
+            else
+              # Mirror exactly, but refuse if the branch moved since we read it.
+              run git push --force-with-lease="refs/heads/$ref:$current" \
+                            origin "$target:refs/heads/$ref"
+              echo "mirrored: $ref ${current:0:9} -> ${target:0:9}"
+            fi
+            changed=$((changed + 1))
+          done
+
+          # ---- 2. Delete fork branches that upstream does not have ----------
+          for ref in $(git ls-remote --heads origin | sed 's|.*refs/heads/||'); do
+            if in_list "$ref"; then continue; fi
+            if git rev-parse -q --verify "refs/remotes/upstream/$ref" >/dev/null; then
+              continue
+            fi
+            run git push origin --delete "refs/heads/$ref"
+            echo "deleted (not in upstream): $ref"
+            changed=$((changed + 1))
+          done
+
+          echo "done: $changed branch(es) changed"

@@ -30,7 +30,7 @@
 // Library Version
 // (Integer encoded as XYYZZ for use in #if preprocessor conditionals, e.g. '#if IMGUI_VERSION_NUM >= 12345')
 #define IMGUI_VERSION       "1.93.2 WIP"
-#define IMGUI_VERSION_NUM   19311
+#define IMGUI_VERSION_NUM   19312
 #define IMGUI_HAS_TABLE             // Added BeginTable() - from IMGUI_VERSION_NUM >= 18000
 #define IMGUI_HAS_TEXTURES          // Added ImGuiBackendFlags_RendererHasTextures - from IMGUI_VERSION_NUM >= 19198
 
@@ -1572,12 +1572,12 @@ enum ImGuiDataType_
 // A cardinal direction
 enum ImGuiDir : int
 {
-    ImGuiDir_None    = -1,
-    ImGuiDir_Left    = 0,
-    ImGuiDir_Right   = 1,
-    ImGuiDir_Up      = 2,
-    ImGuiDir_Down    = 3,
-    ImGuiDir_COUNT
+    ImGuiDir_None       = -1,
+    ImGuiDir_Left       = 0,
+    ImGuiDir_Right      = 1,
+    ImGuiDir_Up         = 2,
+    ImGuiDir_Down       = 3,
+    ImGuiDir_COUNT      = 4,    // [Internal]
 };
 
 // A sorting direction

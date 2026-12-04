@@ -44,19 +44,49 @@ Breaking Changes:
 Other Changes:
 
 - Windows:
-  - Added `ImGuiSizeCallbackData::ResizeAxisMask` hint identifying which
-    axis drives a resize request, allowing custom constraints to prioritize
-    a single axis. (#6210, #8028)
-  - Fixed window positioning when a size constraint changes the other axis
-    during border dragging: left/right border drags keep the top edge fixed,
-    and top/bottom border drags keep the left edge fixed. (#6210)
-  - Fixed auto-fit when double-clicking a window's right or bottom border
-    ignoring size constraint changes to the other axis (e.g. when enforcing
-    a square or fixed aspect ratio). (#6210)
+  - Resizing: resizing honors `SetNextWindowPos()` and its pivot on frames where
+    the positioning is applied. Borders and grips on pinned edges are disabled.
+    Other handles resize around the requested anchor, including when size
+    constraints affect the other axis. (#9037, #5053)
+  - Resizing: added `ImGuiSizeCallbackData::ResizeAxisMask` hint identifying
+    which axis drives a resize request, allowing custom constraints to
+    prioritize a single axis. (#6210, #8028)
+  - Resizing: allow auto-fit when double-clicking a window top or left border,
+    preserving the opposite edge or anchor requested by `SetNextWindowPos()`.
+  - Resizing: aixed window positioning when a size constraint changes the other
+    axis during border dragging: left/right border drags keep the top edge
+    fixed, and top/bottom border drags keep the left edge fixed. (#6210)
+  - Resizing:  Fixed auto-fit when double-clicking a window's right or bottom
+    border ignoring size constraint changes to the other axis (e.g. when
+    enforcing a square or fixed aspect ratio). (#6210)
+  - Resizing: keyboard/gamepad resizing now uses available resize grips/borders
+    and honors positioning pivots.
+  - Resizing: relative mouse movement resizing mode (which is enabled when the
+    border geometry of a window has moving, e.g. resizig a child window triggering
+    parent window scroll) is also enabled when using resize grips. (#1710)
+  - Resizing: allow manually resizing one axis while the other auto-fits (e.g.
+    using `SetNextWindowSize({0.0f, height}`. Corner dragging, double-click and
+    and keyboard/gamepad resizing preserve the auto-fitting axis. (#6382, #5053)
+  - Resizing: fixed windows auto-fitting their width while preserving their height
+    (e.g. using `SetNextWindowSize({0.f, 200.f})` becoming wider when collapsed
+    due to unnecessary scrollbar compensation. (#6382)
+  - Resizing: calling `SetNextWindowSize()` to grow a window size uses current size
+    for scrollbar visibility evaluation. (#7252)
+  - Fixed BeginChild() with size 0 on an axis using previous content sizes when
+    no space was available on that axis, instead of using the minimum child size.
+- ColorEdit:
+  - Made setting `io.ConfigColorEditFlags` accepting of missing flags, to match
+    legacy `SetColorEditOptions()` filling in those bits for you. (#9640)
 - Demo:
-  - Fixed "Examples->Constrained-resizing window" using newly added `ResizeAxisMask`
-    hint: allow shrinking the Square example from borders; allow resizing the Aspect Ratio
-    example from top/bottom borders and by dragging corners vertically. (#6210, #8028)
+  - Fixed "Examples->Constrained-resizing window" using ResizeAxisMask` hint: allow
+    shrinking the Square example from borders; allow resizing the Aspect Ratio example
+    from top/bottom borders and by dragging corners vertically. (#6210, #8028, #1975)
+  - Fixed "Color/Picker Widgets -> Overwrite default: XXXX" buttons from leading
+    to an assert due to missing flags. (Regression in 1.92.9). (#9640) [@sequpt]
+- Backends:
+  - Allegro5, Metal, Metal4, OpenGL 2/3, SDLGPU3, SDLRenderer2/3, Vulkan, WGPU:
+    round scissor rectangle consistently across all backends so that accidentally
+    fractional ClipRect values gets interpreted the same way. (#9641, #4464) [@johmani]
 
 
 -----------------------------------------------------------------------
@@ -687,8 +717,8 @@ Breaking Changes:
   Read below for details.
 - TreeNode: commented out legacy name `ImGuiTreeNodeFlags_SpanTextWidth` which
   was obsoleted in 1.90.7 (May 2024). Use `ImGuiTreeNodeFlags_SpanLabelWidth`.
-- ColorEdit: obsoleted SetColorEditOptions() function added in 1.51 (June 2017) in favor
-  of directly poking to io.ConfigColorEditFlags. More consistent and easier to discover.
+- ColorEdit: obsoleted `SetColorEditOptions()` function added in 1.51 (June 2017) in favor
+  of directly poking to `io.ConfigColorEditFlags`. More consistent and easier to discover.
 - Drag and Drop: commented out legacy name `ImGuiDragDropFlags_SourceAutoExpirePayload`
   which obsoleted in 1.90.9 (July 2024). Use `ImGuiDragDropFlags_PayloadAutoExpire`.
 - ImDrawData: marked `CmdListsCount` as obsolete (technically was obsoleted in 1.89.8).

@@ -21,17 +21,23 @@ name: Mirror upstream branches
 # Workflows RW) and it is used instead. Without it, branches whose workflow files
 # would change are skipped with an error instead of failing the whole run.
 #
-# Trigger manually with dry_run to only print what would change.
+# Run this manually when you want to re-mirror (Actions tab -> "Mirror upstream
+# branches" -> Run workflow, or `gh workflow run mirror-upstream.yml`). There is no
+# schedule: it only runs when asked. Tick dry_run to see what would change without
+# pushing or deleting anything.
+#
+# Note: without the SYNC_TOKEN secret a manual run still uses GITHUB_TOKEN, which
+# is blocked from creating/updating refs containing .github/workflows/*. Only
+# branches whose workflow files did not change get mirrored in that case; the rest
+# are reported as errors and the job fails at the end so it is obvious.
 
 on:
-  schedule:
-    - cron: "23 3 * * *" # daily, 03:23 UTC
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Only report what would change (no pushes, no deletions)"
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: write

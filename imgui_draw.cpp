@@ -8030,7 +8030,7 @@ static void ImFontRenderTextShaped(ImDrawList* draw_list, ImFont* font, float si
 
     float x = pos.x;
     float y = pos.y;
-    if ((draw_list->Flags & ImDrawListFlags_TextNoPixelSnap) == 0)
+    if ((draw_list->Flags & ImDrawFlags_TextNoPixelSnap) == 0)
     {
         x = IM_TRUNC(x);
         y = IM_TRUNC(y);

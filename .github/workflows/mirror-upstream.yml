@@ -6,17 +6,22 @@ name: Mirror upstream branches
 # Every upstream branch is force-mirrored, because upstream regularly rebases and
 # force-pushes its feature branches; a fast-forward-only sync could never follow
 # those. --force-with-lease is used so a concurrent push is never clobbered
-# silently.
-#
-# Fork branches that do not exist upstream are deleted, so the fork stays exactly
-# "upstream + rtl_support".
+# silently. Fork branches that do not exist upstream are deleted, so the fork
+# stays exactly "upstream + rtl_support".
 #
 # rtl_support is the default branch and the only branch this workflow will not
-# touch (it holds this file and the fork's RTL work, and is synced with upstream by
-# hand). GitHub only schedules workflows that live on the default branch, which is
-# why rtl_support is the default rather than master.
+# touch (it holds this file and the fork's RTL work, and is synced with upstream
+# by hand). GitHub only schedules workflows that live on the default branch, which
+# is why rtl_support is the default rather than master.
 #
-# Set dry_run when triggering manually to only print what would change.
+# TOKEN: the default GITHUB_TOKEN is a GitHub App token and is not allowed to
+# create/update refs that contain .github/workflows/* files, which every upstream
+# branch does. Set a repository secret named SYNC_TOKEN to a token with the
+# "workflow" scope (classic PAT: repo + workflow; fine-grained: Contents RW +
+# Workflows RW) and it is used instead. Without it, branches whose workflow files
+# would change are skipped with an error instead of failing the whole run.
+#
+# Trigger manually with dry_run to only print what would change.
 
 on:
   schedule:
@@ -52,13 +57,24 @@ jobs:
         shell: bash
         env:
           DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
 
           echo "dry_run=${DRY_RUN}"
 
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Prefer a token that is allowed to touch workflow files.
+          if [ -n "${SYNC_TOKEN:-}" ]; then
+            echo "using SYNC_TOKEN"
+            echo "::add-mask::${SYNC_TOKEN}"
+            git config --local "http.https://github.com/.extraheader" \
+              "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SYNC_TOKEN" | base64 -w0)"
+          else
+            echo "::warning::SYNC_TOKEN secret is not set. Falling back to GITHUB_TOKEN, which cannot create or update refs containing .github/workflows/* - branches whose workflow files differ will be skipped. Add a PAT with the 'workflow' scope as the SYNC_TOKEN secret to mirror fully."
+          fi
 
           git remote add upstream https://github.com/ocornut/imgui.git
           git fetch --prune --no-tags upstream '+refs/heads/*:refs/remotes/upstream/*'
@@ -67,9 +83,9 @@ jobs:
           run() {
             if [ "$DRY_RUN" = "true" ]; then
               echo "  [dry-run] $*"
-            else
-              "$@"
+              return 0
             fi
+            "$@"
           }
 
           in_list() {
@@ -77,6 +93,7 @@ jobs:
           }
 
           changed=0
+          failed=0
 
           # ---- 1. Mirror every upstream branch ------------------------------
           for ref in $(git for-each-ref --format='%(refname:strip=3)' refs/remotes/upstream); do
@@ -92,15 +109,22 @@ jobs:
             fi
 
             if [ -z "$current" ]; then
-              run git push origin "$target:refs/heads/$ref"
-              echo "created: $ref ${target:0:9}"
+              if run git push origin "$target:refs/heads/$ref"; then
+                echo "created: $ref ${target:0:9}"; changed=$((changed + 1))
+              else
+                echo "::error::could not create '$ref' (if this mentions workflow permission, set the SYNC_TOKEN secret)"
+                failed=$((failed + 1))
+              fi
             else
               # Mirror exactly, but refuse if the branch moved since we read it.
-              run git push --force-with-lease="refs/heads/$ref:$current" \
-                            origin "$target:refs/heads/$ref"
-              echo "mirrored: $ref ${current:0:9} -> ${target:0:9}"
+              if run git push --force-with-lease="refs/heads/$ref:$current" \
+                               origin "$target:refs/heads/$ref"; then
+                echo "mirrored: $ref ${current:0:9} -> ${target:0:9}"; changed=$((changed + 1))
+              else
+                echo "::error::could not mirror '$ref' (if this mentions workflow permission, set the SYNC_TOKEN secret)"
+                failed=$((failed + 1))
+              fi
             fi
-            changed=$((changed + 1))
           done
 
           # ---- 2. Delete fork branches that upstream does not have ----------
@@ -109,9 +133,13 @@ jobs:
             if git rev-parse -q --verify "refs/remotes/upstream/$ref" >/dev/null; then
               continue
             fi
-            run git push origin --delete "refs/heads/$ref"
-            echo "deleted (not in upstream): $ref"
-            changed=$((changed + 1))
+            if run git push origin --delete "refs/heads/$ref"; then
+              echo "deleted (not in upstream): $ref"; changed=$((changed + 1))
+            else
+              echo "::error::could not delete '$ref'"
+              failed=$((failed + 1))
+            fi
           done
 
-          echo "done: $changed branch(es) changed"
+          echo "done: $changed branch(es) changed, $failed failed"
+          [ "$failed" -eq 0 ]
